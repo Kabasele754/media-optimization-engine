@@ -11,3 +11,6 @@ prometheus-client>=0.21,<1
 numpy>=2,<3
 blurhash>=1.1,<2
 gunicorn>=23,<24
+# documents (the optional extra [document])
+pypdfium2>=4.30,<5
+pypdf>=4,<7
