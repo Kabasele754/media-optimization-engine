@@ -46,6 +46,18 @@ DEFAULT_PROFILES = {
         'channels': 2,
         'max_duration_seconds': 600,
     },
+    'document.pdf': {
+        # a PDF: its cover (first page) at card sizes, pictures of its first pages, a lighter copy when it pays
+        'widths': [480, 960, 1440],
+        'formats': ['webp'],
+        'fallback_format': 'webp',
+        'kind': 'document',
+        'quality': {'webp': 76},
+        'preview_pages': 6,
+        'preview_width': 1000,
+        'lighter_ratio': 0.9,
+        'max_pages': 2000,
+    },
     'panorama.preview': {
         'widths': [1024],
         'formats': ['webp'],

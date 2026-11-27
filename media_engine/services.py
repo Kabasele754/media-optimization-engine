@@ -11,15 +11,24 @@ from .metrics import IMAGES_INGESTED, ORIGINAL_BYTES, VARIANTS_GENERATED, VARIAN
 from .models import MediaAsset, MediaVariant
 from .profiles import get_profile, requested_widths, all_formats
 from .storage_paths import safe_extension, original_storage_name, derivative_storage_name
-from .validators import inspect_upload, inspect_audio_upload
+from .validators import inspect_upload, inspect_audio_upload, inspect_document_upload
 from .locks import cache_lock
 from .runtime_config import effective_feature_flags
 
 
 def ingest_uploaded_file(uploaded_file, *, owner_ref='', focal_x=None, focal_y=None, profile='default', enqueue=True, media_kind='', projection=''):
     requested_audio = media_kind == 'audio' or profile.startswith('audio.')
+    requested_document = media_kind == 'document' or profile.startswith('document.')
     profile_config = get_profile(profile)
-    if requested_audio:
+    document_metadata = {}
+    if requested_document:
+        raw, fmt, mime, document_metadata = inspect_document_upload(uploaded_file, profile=profile_config)
+        # the first page's size at 72 dpi (points): the document's natural width and height
+        width = int(round(document_metadata.get('page_width') or 0))
+        height = int(round(document_metadata.get('page_height') or 0))
+        media_kind = 'document'
+        audio_metadata = {}
+    elif requested_audio:
         raw, fmt, mime, audio_metadata = inspect_audio_upload(
             uploaded_file,
             profile=profile_config,
@@ -46,7 +55,9 @@ def ingest_uploaded_file(uploaded_file, *, owner_ref='', focal_x=None, focal_y=N
 
     image = None
     detection = None
-    if media_kind != 'audio':
+    if media_kind == 'document':
+        image = _document_thumbnail(raw)
+    elif media_kind != 'audio':
         image = normalized_image(io.BytesIO(raw))
         from .processors.panorama.detect import detect_equirectangular
         detection = detect_equirectangular(width, height, getattr(image, 'info', {}) or {})
@@ -73,21 +84,24 @@ def ingest_uploaded_file(uploaded_file, *, owner_ref='', focal_x=None, focal_y=N
             media_kind=media_kind,
             projection=projection,
             processor=(
-                'standard_audio' if media_kind == 'audio'
+                'standard_document' if media_kind == 'document'
+                else 'standard_audio' if media_kind == 'audio'
                 else 'panorama_360' if media_kind == 'panorama'
                 else 'standard_image'
             ),
             metadata_json=(
-                audio_metadata
+                document_metadata
+                if media_kind == 'document'
+                else audio_metadata
                 if media_kind == 'audio'
                 else {
                     'panorama_detection_confidence': detection.confidence,
                     'panorama_detection_reason': detection.reason,
                 }
             ),
-            dominant_color='' if media_kind == 'audio' else dominant_color(image),
-            blurhash='' if media_kind == 'audio' else make_blurhash(image),
-            placeholder_data_url='' if media_kind == 'audio' else placeholder_data_url(image),
+            dominant_color='' if image is None else dominant_color(image),
+            blurhash='' if image is None else make_blurhash(image),
+            placeholder_data_url='' if image is None else placeholder_data_url(image),
             focal_x=focal_x,
             focal_y=focal_y,
             processor_version=version,
@@ -172,6 +186,107 @@ def generate_variant(asset, *, profile_name, width, fmt, force=False):
             variant.save(update_fields=['status', 'last_error', 'updated_at'])
             VARIANT_FAILURES.labels(format=fmt, profile=profile_name).inc()
             raise
+
+
+def _document_thumbnail(raw):
+    """The first page small (for the placeholder colours), or None without the PDF libraries."""
+    try:
+        from .document_ops import render_pages
+
+        for _, image in render_pages(raw, [1], 64):
+            return image
+    except Exception:
+        return None
+    return None
+
+
+def document_page_profile(profile_name, page):
+    """The variant profile of a page picture: ``document.pdf#p3``."""
+    return f'{profile_name}#p{int(page)}'
+
+
+def _save_document_variant(asset, *, profile, width, height, fmt, data, quality, version):
+    path = derivative_storage_name(asset.original_sha256, version, profile.replace('#', '-'), width, fmt)
+    if default_storage.exists(path):
+        default_storage.delete(path)
+    stored = default_storage.save(path, ContentFile(data))
+    variant, _ = MediaVariant.objects.update_or_create(
+        asset=asset, profile=profile, width=width, format=fmt, processor_version=version,
+        defaults={'height': height, 'file': stored, 'file_size': len(data), 'quality': quality,
+                  'status': MediaVariant.Status.READY, 'last_error': ''},
+    )
+    VARIANTS_GENERATED.labels(format=fmt, profile=profile.split('#', 1)[0]).inc()
+    DERIVATIVE_BYTES.labels(format=fmt).inc(len(data))
+    return variant
+
+
+def generate_document_variants(asset, profile_name='document.pdf', force=False):
+    """A PDF's cover at the profile's widths, pictures of its first pages, and a lighter copy when it pays."""
+    from .document_ops import DocumentUnavailable, lighter_copy, render_pages
+
+    version = getattr(settings, 'MEDIA_ENGINE_PIPELINE_VERSION', 1)
+    profile = get_profile(profile_name)
+    lock_key = f'media-engine:{asset.id}:{version}:{profile_name}:document'
+    with cache_lock(lock_key) as acquired:
+        if not acquired:
+            return None
+        ready = MediaVariant.objects.filter(asset=asset, profile=profile_name, processor_version=version,
+                                            status=MediaVariant.Status.READY).exists()
+        if ready and not force:
+            return asset
+        asset.status = MediaAsset.Status.PROCESSING
+        asset.last_error = ''
+        asset.save(update_fields=['status', 'last_error', 'updated_at'])
+        try:
+            with default_storage.open(asset.original_file.name, 'rb') as source:
+                raw = source.read()
+            quality = int((profile.get('quality') or {}).get('webp', 76))
+            count = int((asset.metadata_json or {}).get('page_count') or 0)
+            # the cover, at each width
+            for width in profile.get('widths') or [960]:
+                for _, image in render_pages(raw, [1], int(width)):
+                    out = io.BytesIO()
+                    image.save(out, 'WEBP', quality=quality, method=4)
+                    _save_document_variant(asset, profile=profile_name, width=int(width), height=image.height,
+                                           fmt='webp', data=out.getvalue(), quality=quality, version=version)
+                acquired.checkpoint()
+            # the first pages, as pictures
+            pages = list(range(1, min(count or 1, int(profile.get('preview_pages') or 6)) + 1))
+            for n, image in render_pages(raw, pages, int(profile.get('preview_width') or 1000)):
+                out = io.BytesIO()
+                image.save(out, 'WEBP', quality=quality, method=4)
+                _save_document_variant(asset, profile=document_page_profile(profile_name, n), width=image.width,
+                                       height=image.height, fmt='webp', data=out.getvalue(), quality=quality, version=version)
+                acquired.checkpoint()
+            # a lighter copy, kept only when it pays
+            smaller = lighter_copy(raw, ratio=float(profile.get('lighter_ratio') or 0.9))
+            if smaller:
+                _save_document_variant(asset, profile=profile_name, width=0, height=0, fmt='pdf',
+                                       data=smaller, quality=0, version=version)
+            metadata = dict(asset.metadata_json or {})
+            metadata.update({'lighter_bytes': len(smaller) if smaller else 0, 'preview_pages': len(pages)})
+            asset.metadata_json = metadata
+            asset.status = MediaAsset.Status.READY
+            asset.last_error = ''
+            asset.processed_at = timezone.now()
+            asset.processor_version = version
+            with acquired.guard():
+                asset.save(update_fields=['status', 'last_error', 'processed_at', 'processor_version',
+                                          'metadata_json', 'updated_at'])
+        except DocumentUnavailable as exc:
+            # without the optional libraries the original stays the answer
+            asset.status = MediaAsset.Status.READY
+            asset.last_error = str(exc)
+            asset.save(update_fields=['status', 'last_error', 'updated_at'])
+        except Exception as exc:
+            asset.status = MediaAsset.Status.FAILED
+            asset.last_error = str(exc)
+            asset.save(update_fields=['status', 'last_error', 'updated_at'])
+            VARIANT_FAILURES.labels(format='webp', profile=profile_name).inc()
+            raise
+        from .manifest import invalidate_manifest
+        invalidate_manifest(asset.id)
+        return asset
 
 
 def generate_audio_variant(asset, profile_name='audio.invitation', force=False):

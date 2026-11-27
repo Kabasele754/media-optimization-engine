@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "media-optimization-engine"
-version = "1.5.0rc2"
+version = "1.5.0rc3"
 description = "Media Optimization Engineer for Django/Python: image, invitation-audio and 360 media optimization with autonomous processing and CDN-ready storage."
 requires-python = ">=3.11"
 authors = [{ name = "Achille Kabasele", email = "pepexykabasele@gmail.com" }]
@@ -53,7 +53,10 @@ postgres = ["psycopg[binary]>=3.2,<4"]
 s3 = ["boto3>=1.35,<2", "django-storages[s3]>=1.14,<2"]
 r2 = ["boto3>=1.35,<2", "django-storages[s3]>=1.14,<2"]
 observability = ["prometheus-client>=0.21,<1"]
+document = ["pypdfium2>=4.30,<5", "pypdf>=4,<7"]
 all = [
+  "pypdfium2>=4.30,<5",
+  "pypdf>=4,<7",
   "celery>=5.4,<6",
   "redis>=5,<7",
   "psycopg[binary]>=3.2,<4",

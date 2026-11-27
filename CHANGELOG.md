@@ -1,3 +1,10 @@
+# 1.5.0rc3 - documents (PDF)
+
+- Add the `document` media kind and the `document.pdf` profile: a PDF is validated (header, size, page limit), probed (page count, first page size) and processed into its cover at card widths (480 / 960 / 1440 WebP), pictures of its first pages (`document.pdf#p1`..`#p6`, 1000 px WebP) and, when it saves at least 10 %, a lighter PDF copy. The original is never replaced.
+- `build_manifest(asset, 'document.pdf')` returns the cover (srcset-ready), the page pictures, the lighter copy, the page count and ratio, and the placeholder colours.
+- New optional extra `media-optimization-engine[document]` (`pypdfium2`, `pypdf`); without it a PDF is still accepted and served as its original.
+- `ingest_model_field(instance, field_name=..., profile='document.pdf')` binds a model's PDF like an image.
+
 # 1.5.0rc2 - panorama detail, panorama profiles, invitation audio
 
 - Cube level sizing keeps the source detail: largest face ≈ width / π (nearest power of two, rounding up from 75 %), so 5.7K–6.7K cameras reach 2048 px faces and 11K reaches 4096. `MEDIA_ENGINE_PANORAMA_CUBE_SIZING = 'quarter'` restores the historical width / 4 estimate. Existing builds are unchanged until they are regenerated (new fingerprint).

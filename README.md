@@ -221,6 +221,28 @@ media_engine/adapters/flutter/
 
 This keeps optimization and derivative generation on the Django/Python backend while allowing Flutter to select and cache the most appropriate immutable URL. Panorama manifests use the same principle at tile/level granularity.
 
+## Documents (PDF)
+
+Install the extra, then bind a PDF field like an image field:
+
+```bash
+pip install "media-optimization-engine[document]"
+```
+
+```python
+from media_engine.integration import ingest_model_field
+from media_engine.manifest import build_manifest
+
+binding = ingest_model_field(brochure, field_name="file", profile="document.pdf")
+manifest = build_manifest(binding.asset, "document.pdf")
+manifest["cover"]      # [{"width": 480, "url": ...}, {"width": 960, ...}, {"width": 1440, ...}]
+manifest["pages"]      # [{"page": 1, "width": 1000, "height": 1414, "url": ...}, ... up to page 6]
+manifest["lighter"]    # {"url": ..., "bytes": ...} when a smaller copy was worth keeping, else None
+manifest["page_count"], manifest["page_ratio"]
+```
+
+A reader can show the page pictures at once and the PDF itself once it arrives. The original file is kept as it was.
+
 ## Backfill
 
 Historical media can be ingested with maintenance commands:

@@ -70,3 +70,31 @@ def inspect_audio_upload(uploaded_file, *, profile=None):
         raise ValidationError(f'Audio exceeds maximum duration of {max_duration} seconds.')
 
     return raw, extension.upper(), AUDIO_MIME_BY_EXTENSION[extension], metadata
+
+
+def inspect_document_upload(uploaded_file, *, profile=None):
+    """A PDF upload: (raw bytes, 'PDF', mime, metadata with page_count and the first page's size in points)."""
+    from .document_ops import DOCUMENT_EXTENSIONS, DOCUMENT_MIME_BY_EXTENSION, DocumentUnavailable, looks_like_pdf, probe_pdf
+
+    profile = profile or {}
+    max_bytes = int(profile.get('max_upload_bytes') or getattr(settings, 'MEDIA_ENGINE_MAX_DOCUMENT_UPLOAD_BYTES', 50 * 1024 * 1024))
+    if uploaded_file.size > max_bytes:
+        raise ValidationError(f'Document exceeds maximum upload size of {max_bytes} bytes.')
+    extension = Path(getattr(uploaded_file, 'name', '') or '').suffix.lower().lstrip('.')
+    if extension and extension not in DOCUMENT_EXTENSIONS:
+        raise ValidationError('Unsupported document format.')
+    uploaded_file.seek(0)
+    raw = uploaded_file.read()
+    uploaded_file.seek(0)
+    if not looks_like_pdf(raw):
+        raise ValidationError('Invalid or corrupted PDF.')
+    try:
+        metadata = probe_pdf(raw)
+    except DocumentUnavailable:
+        metadata = {'page_count': 0, 'page_width': 0, 'page_height': 0}
+    except ValueError as exc:
+        raise ValidationError('Invalid or corrupted PDF.') from exc
+    max_pages = int(profile.get('max_pages') or 2000)
+    if metadata['page_count'] > max_pages:
+        raise ValidationError(f'Document exceeds maximum of {max_pages} pages.')
+    return raw, 'PDF', DOCUMENT_MIME_BY_EXTENSION['pdf'], metadata
