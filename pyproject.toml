@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "media-optimization-engine"
-version = "1.5.0rc3"
+version = "1.5.0"
 description = "Media Optimization Engineer for Django/Python: image, invitation-audio and 360 media optimization with autonomous processing and CDN-ready storage."
 requires-python = ">=3.11"
 authors = [{ name = "Achille Kabasele", email = "pepexykabasele@gmail.com" }]

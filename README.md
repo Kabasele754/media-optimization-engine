@@ -1,4 +1,4 @@
-# Media Optimization Engineer 1.4
+# Media Optimization Engineer 1.5
 
 Media Optimization Engineer (MOE) is a reusable Django/Python package for image optimization, responsive delivery, and 360-degree media processing.
 
@@ -47,10 +47,11 @@ The public package is intentionally application-agnostic. It does not depend on 
 pip install media-optimization-engine
 ~~~
 
-Optional infrastructure extras:
+Optional extras:
 
 ~~~bash
-pip install "media-optimization-engine[all]"
+pip install "media-optimization-engine[document]"   # PDF documents: cover, page pictures, lighter copy
+pip install "media-optimization-engine[all]"        # every extra (Celery, Postgres, S3/R2, metrics, documents)
 ~~~
 
 ## Django setup

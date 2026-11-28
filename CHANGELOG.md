@@ -1,3 +1,14 @@
+# 1.5.0 - documents, progressive panoramas, invitation audio
+
+Stable release of the 1.5.0 candidates (rc1, rc2, rc3), already running in production hosts:
+
+- **Documents (PDF)**: the `document` media kind and `document.pdf` profile: cover at card widths, WebP pictures of the first pages, a lighter PDF copy when it pays; manifests with page count and ratio; optional extra `[document]`. Without the extra a PDF is accepted and served as its original.
+- **Panoramas**: immutable, fenced progressive builds (migration 0005); previews and complete base levels published early; cube levels keep the source detail (width / pi); `panorama.marzipano` and `panorama.cube` profiles declared.
+- **Audio**: reusable invitation audio optimization (compact MP3 derivatives, manifests, processor routing).
+- **Quality**: the document tests skip without the optional PDF libraries and CI installs them, so the suite runs everywhere.
+
+Upgrading from 1.4.x: run `migrate` (0005); nothing else changes for images.
+
 # 1.5.0rc3 - documents (PDF)
 
 - Add the `document` media kind and the `document.pdf` profile: a PDF is validated (header, size, page limit), probed (page count, first page size) and processed into its cover at card widths (480 / 960 / 1440 WebP), pictures of its first pages (`document.pdf#p1`..`#p6`, 1000 px WebP) and, when it saves at least 10 %, a lighter PDF copy. The original is never replaced.
