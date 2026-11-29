@@ -1,8 +1,27 @@
 # Media Optimization Engineer 1.5
 
+[![PyPI version](https://img.shields.io/pypi/v/media-optimization-engine?label=PyPI)](https://pypi.org/project/media-optimization-engine/)
+[![Python versions](https://img.shields.io/pypi/pyversions/media-optimization-engine)](https://pypi.org/project/media-optimization-engine/)
+[![Validate](https://github.com/Kabasele754/media-optimization-engine/actions/workflows/validate.yml/badge.svg?branch=master)](https://github.com/Kabasele754/media-optimization-engine/actions/workflows/validate.yml)
+[![Django compatibility](https://github.com/Kabasele754/media-optimization-engine/actions/workflows/django-compatibility.yml/badge.svg?branch=master)](https://github.com/Kabasele754/media-optimization-engine/actions/workflows/django-compatibility.yml)
+[![License: MIT](https://img.shields.io/github/license/Kabasele754/media-optimization-engine)](LICENSE)
+[![PyPI downloads / month](https://api.pepy.tech/badge/media-optimization-engine/month)](https://pepy.tech/projects/media-optimization-engine)
+[![GHCR image](https://img.shields.io/badge/GHCR-container%20image-2496ED?logo=docker&logoColor=white)](https://github.com/Kabasele754/media-optimization-engine/pkgs/container/media-optimization-engine)
+
 Media Optimization Engineer (MOE) is a reusable Django/Python package for image optimization, responsive delivery, and 360-degree media processing.
 
 The public package is intentionally application-agnostic. It does not depend on any consuming project's themes, tenants, brands, business models, or private infrastructure.
+
+## Packages and adoption
+
+MOE is distributed through two independent channels:
+
+- **[PyPI](https://pypi.org/project/media-optimization-engine/)**: install the Python/Django package with `pip`. The PyPI version and monthly-download badges above follow this distribution.
+- **[GitHub Container Registry (GHCR)](https://github.com/Kabasele754/media-optimization-engine/pkgs/container/media-optimization-engine)**: pull the separately published container image. Check the package page for its displayed download count.
+
+Download counters measure download events, **not unique developers, installations, or active production users**. CI jobs, repeated installs, and server redeployments may contribute. PyPI and GHCR figures must not be added together as a count of users.
+
+For dashboard links, interpretation, and a lightweight monthly tracking template, see **[Adoption and download metrics](docs/ADOPTION_METRICS.md)**.
 
 ## Core capabilities
 
@@ -265,5 +284,5 @@ MIT License. Copyright (c) 2026 Achille Kabasele.
 
 ## Progressive panorama publication
 
-The 1.5 release candidate adds immutable revisions, early preview/base publication,
+The 1.5 release adds immutable revisions, early preview/base publication,
 validated manifests and staged processing. See [the rollout guide](docs/PANORAMA_PERFORMANCE.md).
