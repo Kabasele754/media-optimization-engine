@@ -261,6 +261,20 @@ manifest["lighter"]    # {"url": ..., "bytes": ...} when a smaller copy was wort
 manifest["page_count"], manifest["page_ratio"]
 ```
 
+## 3D models (glTF binary)
+
+No extra needed. Lighter copies of a `.glb` for phones and slow networks (smaller textures, packed geometry,
+unused data dropped; skins and animations kept), and pieces cut out of a whole wardrobe:
+
+```python
+binding = ingest_model_field(character, field_name="model", profile="model3d.glb")
+manifest = build_manifest(binding.asset, "model3d.glb")
+manifest["variants"]   # {"low": {"url": ..., "bytes": ...}, "mobile": {...}, "full": {...}}
+manifest["order"]      # lightest first: take the first on a slow network
+```
+
+See [docs/MODEL_3D.md](docs/MODEL_3D.md).
+
 A reader can show the page pictures at once and the PDF itself once it arrives. The original file is kept as it was.
 
 ## Backfill

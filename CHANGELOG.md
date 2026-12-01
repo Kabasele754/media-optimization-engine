@@ -1,3 +1,11 @@
+# Unreleased - 3D models
+
+- **3D models (glTF binary)**: the `model3d` media kind and `model3d.glb` profile. A `.glb` is validated (header, size, triangle limit), probed (meshes, triangles, textures, animations, extensions) and processed into lighter copies, `low` (512 px textures), `mobile` (1024 px) and `full` (2048 px), each kept only when it is lighter than the original. Textures shrink by halves (rules by image name; normal maps at half size, lossless), opaque colour maps become JPEG; geometry is packed (8-bit normals and tangents with `KHR_mesh_quantization`, 16-bit texture coordinates, 8-bit skin weights, 16-bit indices); unused data is dropped. Skins, animations and morph targets are kept.
+- `build_manifest(asset, 'model3d.glb')` returns the variants with their sizes, `order` (lightest first), a `fallback`, and the model's triangles, meshes and animations.
+- `media_engine.model3d_ops.extract_meshes` makes a file of only some named meshes (one dress or hairstyle out of a wardrobe) on the same skeleton.
+- Compressed (Draco, meshopt, Basis) or external-buffer files are accepted and served as their original.
+- See `docs/MODEL_3D.md`.
+
 # 1.5.0 - documents, progressive panoramas, invitation audio
 
 Stable release of the 1.5.0 candidates (rc1, rc2, rc3), already running in production hosts:

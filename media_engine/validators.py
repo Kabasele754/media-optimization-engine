@@ -72,6 +72,32 @@ def inspect_audio_upload(uploaded_file, *, profile=None):
     return raw, extension.upper(), AUDIO_MIME_BY_EXTENSION[extension], metadata
 
 
+def inspect_model3d_upload(uploaded_file, *, profile=None):
+    """A glTF binary upload: (raw bytes, 'GLB', mime, metadata from ``probe_glb``)."""
+    from .model3d_ops import MODEL3D_EXTENSIONS, MODEL3D_MIME_BY_EXTENSION, looks_like_glb, probe_glb
+
+    profile = profile or {}
+    max_bytes = int(profile.get('max_upload_bytes') or getattr(settings, 'MEDIA_ENGINE_MAX_MODEL3D_UPLOAD_BYTES', 100 * 1024 * 1024))
+    if uploaded_file.size > max_bytes:
+        raise ValidationError(f'3D model exceeds maximum upload size of {max_bytes} bytes.')
+    extension = Path(getattr(uploaded_file, 'name', '') or '').suffix.lower().lstrip('.')
+    if extension and extension not in MODEL3D_EXTENSIONS:
+        raise ValidationError('Unsupported 3D model format (glTF binary .glb expected).')
+    uploaded_file.seek(0)
+    raw = uploaded_file.read()
+    uploaded_file.seek(0)
+    if not looks_like_glb(raw):
+        raise ValidationError('Invalid or corrupted 3D model.')
+    try:
+        metadata = probe_glb(raw)
+    except ValueError as exc:
+        raise ValidationError('Invalid or corrupted 3D model.') from exc
+    max_triangles = int(profile.get('max_triangles') or 2000000)
+    if metadata['triangles'] > max_triangles:
+        raise ValidationError(f'3D model exceeds maximum of {max_triangles} triangles.')
+    return raw, 'GLB', MODEL3D_MIME_BY_EXTENSION['glb'], metadata
+
+
 def inspect_document_upload(uploaded_file, *, profile=None):
     """A PDF upload: (raw bytes, 'PDF', mime, metadata with page_count and the first page's size in points)."""
     from .document_ops import DOCUMENT_EXTENSIONS, DOCUMENT_MIME_BY_EXTENSION, DocumentUnavailable, looks_like_pdf, probe_pdf

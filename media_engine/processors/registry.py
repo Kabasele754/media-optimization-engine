@@ -2,10 +2,12 @@ from __future__ import annotations
 
 from .audio.standard import StandardAudioProcessor
 from .document.standard import StandardDocumentProcessor
+from .model3d.standard import StandardModel3DProcessor
 from .image.standard import StandardImageProcessor
 from .panorama.equirectangular import Panorama360Processor
 
-_PROCESSORS = [Panorama360Processor(), StandardAudioProcessor(), StandardDocumentProcessor(), StandardImageProcessor()]
+_PROCESSORS = [Panorama360Processor(), StandardAudioProcessor(), StandardDocumentProcessor(), StandardModel3DProcessor(),
+               StandardImageProcessor()]
 
 
 def get_processor(asset, profile_name: str):

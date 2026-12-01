@@ -11,7 +11,7 @@ from .metrics import IMAGES_INGESTED, ORIGINAL_BYTES, VARIANTS_GENERATED, VARIAN
 from .models import MediaAsset, MediaVariant
 from .profiles import get_profile, requested_widths, all_formats
 from .storage_paths import safe_extension, original_storage_name, derivative_storage_name
-from .validators import inspect_upload, inspect_audio_upload, inspect_document_upload
+from .validators import inspect_upload, inspect_audio_upload, inspect_document_upload, inspect_model3d_upload
 from .locks import cache_lock
 from .runtime_config import effective_feature_flags
 
@@ -19,9 +19,15 @@ from .runtime_config import effective_feature_flags
 def ingest_uploaded_file(uploaded_file, *, owner_ref='', focal_x=None, focal_y=None, profile='default', enqueue=True, media_kind='', projection=''):
     requested_audio = media_kind == 'audio' or profile.startswith('audio.')
     requested_document = media_kind == 'document' or profile.startswith('document.')
+    requested_model3d = media_kind == 'model3d' or profile.startswith('model3d.')
     profile_config = get_profile(profile)
     document_metadata = {}
-    if requested_document:
+    if requested_model3d:
+        raw, fmt, mime, document_metadata = inspect_model3d_upload(uploaded_file, profile=profile_config)
+        width = height = 0
+        media_kind = 'model3d'
+        audio_metadata = {}
+    elif requested_document:
         raw, fmt, mime, document_metadata = inspect_document_upload(uploaded_file, profile=profile_config)
         # the first page's size at 72 dpi (points): the document's natural width and height
         width = int(round(document_metadata.get('page_width') or 0))
@@ -57,6 +63,8 @@ def ingest_uploaded_file(uploaded_file, *, owner_ref='', focal_x=None, focal_y=N
     detection = None
     if media_kind == 'document':
         image = _document_thumbnail(raw)
+    elif media_kind == 'model3d':
+        image = None  # no picture to read: a 3D model's preview is drawn by a viewer
     elif media_kind != 'audio':
         image = normalized_image(io.BytesIO(raw))
         from .processors.panorama.detect import detect_equirectangular
@@ -84,14 +92,15 @@ def ingest_uploaded_file(uploaded_file, *, owner_ref='', focal_x=None, focal_y=N
             media_kind=media_kind,
             projection=projection,
             processor=(
-                'standard_document' if media_kind == 'document'
+                'standard_model3d' if media_kind == 'model3d'
+                else 'standard_document' if media_kind == 'document'
                 else 'standard_audio' if media_kind == 'audio'
                 else 'panorama_360' if media_kind == 'panorama'
                 else 'standard_image'
             ),
             metadata_json=(
                 document_metadata
-                if media_kind == 'document'
+                if media_kind in ('document', 'model3d')
                 else audio_metadata
                 if media_kind == 'audio'
                 else {
@@ -283,6 +292,72 @@ def generate_document_variants(asset, profile_name='document.pdf', force=False):
             asset.last_error = str(exc)
             asset.save(update_fields=['status', 'last_error', 'updated_at'])
             VARIANT_FAILURES.labels(format='webp', profile=profile_name).inc()
+            raise
+        from .manifest import invalidate_manifest
+        invalidate_manifest(asset.id)
+        return asset
+
+
+def model3d_variant_profile(profile_name, variant):
+    return f'{profile_name}#{variant}'
+
+
+def generate_model3d_variants(asset, profile_name='model3d.glb', force=False):
+    """The profile's lighter copies of a glTF binary (``low``, ``mobile``...), each kept only when it is
+    lighter than the original. A model this engine cannot rewrite (compressed buffers) stays its original."""
+    from .model3d_ops import Model3DUnsupported, lighter_glb
+
+    version = getattr(settings, 'MEDIA_ENGINE_PIPELINE_VERSION', 1)
+    profile = get_profile(profile_name)
+    lock_key = f'media-engine:{asset.id}:{version}:{profile_name}:model3d'
+    with cache_lock(lock_key) as acquired:
+        if not acquired:
+            return None
+        ready = MediaVariant.objects.filter(asset=asset, profile__startswith=profile_name + '#', processor_version=version,
+                                            status=MediaVariant.Status.READY).exists()
+        if ready and not force:
+            return asset
+        asset.status = MediaAsset.Status.PROCESSING
+        asset.last_error = ''
+        asset.save(update_fields=['status', 'last_error', 'updated_at'])
+        try:
+            with default_storage.open(asset.original_file.name, 'rb') as source:
+                raw = source.read()
+            reports = {}
+            for name, options in (profile.get('variants') or {}).items():
+                out, report = lighter_glb(
+                    raw,
+                    max_texture=int(options.get('max_texture') or 1024),
+                    texture_rules=[tuple(rule) for rule in options.get('texture_rules') or []],
+                    jpeg_quality=int(options.get('jpeg_quality') or 82),
+                    quantize=bool(options.get('quantize', True)),
+                    normal_texture=options.get('normal_texture'),
+                )
+                reports[name] = {'bytes': len(out), 'kept': len(out) < len(raw), 'textures': len(report['textures'])}
+                if len(out) < len(raw):
+                    _save_document_variant(asset, profile=model3d_variant_profile(profile_name, name),
+                                           width=int(options.get('max_texture') or 0), height=0, fmt='glb',
+                                           data=out, quality=int(options.get('jpeg_quality') or 0), version=version)
+                acquired.checkpoint()
+            metadata = dict(asset.metadata_json or {})
+            metadata['variants'] = reports
+            asset.metadata_json = metadata
+            asset.status = MediaAsset.Status.READY
+            asset.last_error = ''
+            asset.processed_at = timezone.now()
+            asset.processor_version = version
+            with acquired.guard():
+                asset.save(update_fields=['status', 'last_error', 'processed_at', 'processor_version',
+                                          'metadata_json', 'updated_at'])
+        except Model3DUnsupported as exc:
+            asset.status = MediaAsset.Status.READY  # served as its original
+            asset.last_error = str(exc)
+            asset.save(update_fields=['status', 'last_error', 'updated_at'])
+        except Exception as exc:
+            asset.status = MediaAsset.Status.FAILED
+            asset.last_error = str(exc)
+            asset.save(update_fields=['status', 'last_error', 'updated_at'])
+            VARIANT_FAILURES.labels(format='glb', profile=profile_name).inc()
             raise
         from .manifest import invalidate_manifest
         invalidate_manifest(asset.id)

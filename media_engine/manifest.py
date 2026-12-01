@@ -12,7 +12,7 @@ def manifest_cache_key(asset_id, profile='default'):
 
 def invalidate_manifest(asset_id):
     profiles = set(getattr(settings, 'MEDIA_ENGINE_PROFILES', {}).keys())
-    profiles.update({'audio.invitation', 'document.pdf', 'panorama.multires', 'panorama.preview', 'panorama.marzipano', 'panorama.cube'})
+    profiles.update({'audio.invitation', 'document.pdf', 'model3d.glb', 'panorama.multires', 'panorama.preview', 'panorama.marzipano', 'panorama.cube'})
     for profile in profiles:
         cache.delete(manifest_cache_key(asset_id, profile))
 
@@ -162,6 +162,39 @@ def _document_manifest(asset, profile):
     }
 
 
+def _model3d_manifest(asset, profile):
+    """A 3D model: its lighter copies by name (``low``, ``mobile``...), each with its size, and what it holds."""
+    version = getattr(settings, 'MEDIA_ENGINE_PIPELINE_VERSION', 1)
+    ready = MediaVariant.objects.filter(asset=asset, processor_version=version, status=MediaVariant.Status.READY,
+                                        profile__startswith=profile + '#', format='glb')
+    variants = {}
+    for v in ready:
+        name = v.profile.split('#', 1)[1]
+        variants[name] = {'url': public_url(v.file), 'bytes': v.file_size, 'max_texture': v.width}
+    metadata = dict(asset.metadata_json or {})
+    original_url = public_url(asset.original_file) if getattr(settings, 'MEDIA_ENGINE_PUBLIC_ORIGINAL_FALLBACK', False) else None
+    # the lightest copy first, so a client on a slow network can take the first one
+    order = sorted(variants, key=lambda n: variants[n]['bytes'])
+    return {
+        'id': str(asset.id),
+        'status': asset.status,
+        'media_kind': 'model3d',
+        'sha256': asset.original_sha256,
+        'profile': profile,
+        'processor': asset.processor,
+        'processor_version': version,
+        'mime_type': asset.mime_type,
+        'bytes': asset.original_size,
+        'triangles': int(metadata.get('triangles') or 0),
+        'meshes': list(metadata.get('meshes') or []),
+        'animations': list(metadata.get('animations') or []),
+        'variants': variants,
+        'order': order,
+        'fallback': variants[order[0]] if order else ({'url': original_url, 'bytes': asset.original_size} if original_url else None),
+        'original_url': original_url,
+    }
+
+
 def build_manifest(asset_or_id, profile='default', *, compact=False):
     asset = asset_or_id if isinstance(asset_or_id, MediaAsset) else MediaAsset.objects.get(pk=asset_or_id)
     if asset.media_kind == 'audio' or profile.startswith('audio.'):
@@ -171,6 +204,16 @@ def build_manifest(asset_or_id, profile='default', *, compact=False):
             return cached
         result = _audio_manifest(asset, profile)
         cache.set(key, result, 3600)
+        return result
+    if asset.media_kind == 'model3d' or profile.startswith('model3d.'):
+        profile = profile if profile.startswith('model3d.') else 'model3d.glb'
+        key = manifest_cache_key(asset.id, profile)
+        cached = cache.get(key)
+        if cached:
+            return cached
+        result = _model3d_manifest(asset, profile)
+        if asset.status == MediaAsset.Status.READY:
+            cache.set(key, result, 3600)
         return result
     if asset.media_kind == 'document' or profile.startswith('document.'):
         profile = profile if profile.startswith('document.') else 'document.pdf'

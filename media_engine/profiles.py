@@ -58,6 +58,23 @@ DEFAULT_PROFILES = {
         'lighter_ratio': 0.9,
         'max_pages': 2000,
     },
+    'model3d.glb': {
+        # a 3D model (glTF binary): lighter copies for phones and slow networks, the original for big screens.
+        # Each variant: largest texture side, rules by image name (first match wins), JPEG quality for opaque
+        # colour maps; normal maps are capped at half the variant's size. Geometry is packed in every variant.
+        'widths': [],
+        'formats': ['glb'],
+        'fallback_format': 'glb',
+        'kind': 'model3d',
+        'variants': {
+            'low': {'max_texture': 512, 'jpeg_quality': 72, 'texture_rules': [[r'eye|lash|brow', 128]]},
+            'mobile': {'max_texture': 1024, 'jpeg_quality': 82,
+                       'texture_rules': [[r'eye(?!lash|brow)', 256], [r'lash|brow', 256]]},
+            'full': {'max_texture': 2048, 'jpeg_quality': 90, 'texture_rules': []},
+        },
+        'max_upload_bytes': 100 * 1024 * 1024,
+        'max_triangles': 2000000,
+    },
     'panorama.preview': {
         'widths': [1024],
         'formats': ['webp'],
