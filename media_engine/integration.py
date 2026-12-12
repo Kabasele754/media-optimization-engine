@@ -9,8 +9,9 @@ def ingest_model_field(instance, *, field_name, profile='default', role='content
     field_file = getattr(instance, field_name, None)
     if not field_file or not getattr(field_file, 'name', None):
         return None
+    source_name = field_file.name.rsplit('/', 1)[-1]
     with field_file.storage.open(field_file.name, 'rb') as source:
-        wrapped = File(source, name=field_file.name.rsplit('/', 1)[-1])
+        wrapped = File(source, name=source_name)
         asset, created = ingest_uploaded_file(
             wrapped,
             owner_ref=f'{instance._meta.label}:{instance.pk}:{field_name}',
@@ -26,7 +27,7 @@ def ingest_model_field(instance, *, field_name, profile='default', role='content
         content_type=ct,
         object_id=str(instance.pk),
         field_name=field_name,
-        defaults={'profile': profile, 'role': role, 'asset': asset},
+        defaults={'profile': profile, 'role': role, 'asset': asset, 'source_name': source_name[:255]},
     )
     if created or not unchanged:
         from .queueing import enqueue_asset

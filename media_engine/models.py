@@ -143,6 +143,10 @@ class MediaBinding(models.Model):
     profile = models.CharField(max_length=50, default='default')
     role = models.CharField(max_length=50, default='content')
     asset = models.ForeignKey(MediaAsset, related_name='bindings', on_delete=models.CASCADE)
+    # The host field's file name when it was bound. One asset serves every upload of the same content
+    # (deduplicated by SHA-256) and keeps the first upload's original_name: a host comparing names must
+    # compare with this one to tell "the same picture sent again" from "a new file not processed yet".
+    source_name = models.CharField(max_length=255, blank=True, default='')
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
