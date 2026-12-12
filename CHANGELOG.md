@@ -1,3 +1,10 @@
+# 1.5.1 - bindings remember their file
+
+- `MediaBinding.source_name` (migration 0006): the host field's file name when it was bound. One asset serves every upload of the same content (deduplicated by SHA-256) and keeps the first upload's `original_name`, so a host comparing `asset.original_name` with its field's file name took the same picture sent again under a new name for a file not processed yet, and served the original forever. Compare with `binding.source_name` instead (empty on bindings made before 1.5.1, until the field is saved again).
+- `ingest_model_field` fills it on every binding, new or updated.
+
+Upgrading from 1.5.0: run `migrate` (0006); nothing else changes.
+
 # 1.5.0 - documents, progressive panoramas, invitation audio
 
 Stable release of the 1.5.0 candidates (rc1, rc2, rc3), already running in production hosts:
